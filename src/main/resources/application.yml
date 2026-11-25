@@ -1,0 +1,88 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: payment-settlement-engine
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/payment_engine}
+    username: ${DB_USERNAME:payment_user}
+    password: ${DB_PASSWORD:payment_pass}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      connection-timeout: 5000
+      # Bound how long a hung statement / row lock can hold a connection (and a Redisson lock).
+      connection-init-sql: "SET lock_timeout = '5s'; SET statement_timeout = '15s'"
+
+  jpa:
+    open-in-view: false       # no session held open across the gateway / lock calls
+    hibernate:
+      ddl-auto: validate      # schema is owned by Flyway
+    properties:
+      hibernate:
+        format_sql: true
+    show-sql: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  # Read directly by RedissonConfig (no spring-boot-starter-data-redis on the classpath).
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000        # never block a thread for the 60s default when the broker is down
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 15000
+
+app:
+  idempotency:
+    lease-seconds: 60       # how long an IN_PROGRESS claim is exclusive before another request may take over
+    ttl-hours: 24           # terminal records are purged after this
+  lock:
+    redisson:
+      enabled: true
+  background:
+    enabled: true           # outbox relay + purge jobs
+  kafka:
+    create-topics: true
+  outbox:
+    poll-ms: 500
+  security:
+    # DEMO credentials for HTTP Basic. Override via env in any shared environment;
+    # replace with a JWT resource server for real deployments.
+    alice-password: ${ALICE_PASSWORD:alice-dev}
+    bob-password: ${BOB_PASSWORD:bob-dev}
+    admin-password: ${ADMIN_PASSWORD:admin-dev}
+
+payment:
+  gateway:
+    simulated-failure-rate: 0.1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+logging:
+  level:
+    com.paymentengine: INFO
+    org.hibernate.SQL: WARN

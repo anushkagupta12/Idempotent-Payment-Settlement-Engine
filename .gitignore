@@ -1,0 +1,15 @@
+# Build output
+target/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Logs and local scratch
+*.log
+*-out.txt
+
+# Secrets / local config
+.env
+.env.*
